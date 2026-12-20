@@ -128,6 +128,19 @@ function startingScript(): string {
   ].join(";\n");
 }
 
+/**
+ * Turso names a column after an SQL keyword in capitals ("KEY" for key) and adds timing details to
+ * single rows. This gives back the same row the database file would.
+ */
+function plainRow(row: Row): Row {
+  const plain: Row = {};
+  for (const [name, value] of Object.entries(row)) {
+    if (name === "_metadata") continue;
+    plain[name === name.toUpperCase() ? name.toLowerCase() : name] = value;
+  }
+  return plain;
+}
+
 function openOnline(url: string): Db {
   type Connection = Db & { inTransaction: boolean };
   const connect = () => {
@@ -158,8 +171,11 @@ function openOnline(url: string): Db {
       if (/^\s*(COMMIT|ROLLBACK);?\s*$/i.test(sql)) inTransaction = false;
     },
     prepare: (sql) => ({
-      get: (...p) => attempt((c) => c.prepare(sql).get(...p)),
-      all: (...p) => attempt((c) => c.prepare(sql).all(...p)),
+      get: (...p) => {
+        const row = attempt((c) => c.prepare(sql).get(...p));
+        return row && plainRow(row);
+      },
+      all: (...p) => attempt((c) => c.prepare(sql).all(...p)).map(plainRow),
       run: (...p) => attempt((c) => c.prepare(sql).run(...p)),
     }),
   };
