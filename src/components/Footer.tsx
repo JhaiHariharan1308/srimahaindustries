@@ -19,7 +19,7 @@ const PAGES = [
 ];
 
 export default function Footer({ categories }: { categories: { name: string; slug: string }[] }) {
-  const { settings } = useStore();
+  const { settings, user } = useStore();
   if (usePathname().startsWith("/admin")) return null;
   const link = "inline-flex min-h-11 min-w-11 items-center hover:text-white hover:underline lg:min-h-9";
   const phones = [settings.phone_primary, settings.phone_secondary].filter(Boolean);
@@ -85,8 +85,11 @@ export default function Footer({ categories }: { categories: { name: string; slu
           final price in your quotation.
         </p>
         {!CATALOGUE_ONLY && (
-          <Link href="/admin" className={`${link} shrink-0`}>
-            Staff sign-in
+          <Link
+            href={user ? (user.role === "admin" ? "/admin" : "/account") : "/login"}
+            className={`${link} shrink-0`}
+          >
+            {user ? (user.role === "admin" ? "Admin panel" : "My account") : "Sign in"}
           </Link>
         )}
         </div>

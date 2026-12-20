@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
-import type { AdminUser } from "./AdminApp";
+import { MIN_PASSWORD } from "@/lib/validate";
 import { messageOf, request } from "./request";
 
 export function Field({
@@ -65,38 +65,13 @@ export function useAction() {
   return { busy, result, run };
 }
 
-export function LoginForm({ onDone }: { onDone: (user: AdminUser) => void }) {
-  const { busy, result, run } = useAction();
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        run(async () => {
-          const d = await request<{ user: AdminUser }>("/api/admin/login", "POST", {
-            username: form.get("username"),
-            password: form.get("password"),
-          });
-          onDone(d.user);
-        });
-      }}
-    >
-      <Field label="Username">
-        <input name="username" required autoComplete="username" autoCapitalize="none" className="field" />
-      </Field>
-      <Field label="Password">
-        <input name="password" type="password" required autoComplete="current-password" className="field" />
-      </Field>
-      <Message {...result} />
-      <button type="submit" disabled={busy} className="btn btn-primary w-full">
-        {busy ? "Signing in…" : "Sign in"}
-      </button>
-    </form>
-  );
-}
-
-export function PasswordForm({ onDone }: { onDone?: () => void }) {
+export function PasswordForm({
+  onDone,
+  min = MIN_PASSWORD.admin,
+}: {
+  onDone?: () => void;
+  min?: number;
+}) {
   const { busy, result, run } = useAction();
   return (
     <form
@@ -109,7 +84,7 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
           if (form.get("next") !== form.get("repeat")) {
             throw new Error("The two new passwords are not the same.");
           }
-          await request("/api/admin/password", "POST", {
+          await request("/api/auth/password", "POST", {
             current: form.get("current"),
             next: form.get("next"),
           });
@@ -122,11 +97,11 @@ export function PasswordForm({ onDone }: { onDone?: () => void }) {
       <Field label="Current password">
         <input name="current" type="password" required autoComplete="current-password" className="field" />
       </Field>
-      <Field label="New password" hint="At least 10 characters.">
-        <input name="next" type="password" required minLength={10} autoComplete="new-password" className="field" />
+      <Field label="New password" hint={`At least ${min} characters.`}>
+        <input name="next" type="password" required minLength={min} autoComplete="new-password" className="field" />
       </Field>
       <Field label="Repeat new password">
-        <input name="repeat" type="password" required minLength={10} autoComplete="new-password" className="field" />
+        <input name="repeat" type="password" required minLength={min} autoComplete="new-password" className="field" />
       </Field>
       <Message {...result} />
       <button type="submit" disabled={busy} className="btn btn-primary">

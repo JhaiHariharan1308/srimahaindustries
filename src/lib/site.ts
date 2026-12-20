@@ -8,6 +8,14 @@ export const SITE_URL = (
 /** True on hosting without a permanent disk: nothing is saved, and enquiries go to WhatsApp. */
 export const CATALOGUE_ONLY = process.env.CATALOGUE_ONLY === "1";
 
+/** True when uploads go to Vercel Blob instead of the data folder. */
+export const BLOB_UPLOADS = process.env.BLOB_UPLOADS === "1";
+
+/** A file of this website, or one uploaded to its Vercel Blob storage. */
+export const isOwnFile = (url: string) =>
+  /^\/(?!\/)[\w./-]+$/.test(url) ||
+  /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/[\w./-]+$/i.test(url);
+
 export const BRAND_VIDEO_URL = "/brand/Maha_Industries_Logo_Animation_9x16.mp4";
 
 export const BUSINESS_TYPES = [

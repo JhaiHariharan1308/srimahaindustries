@@ -1,7 +1,7 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Db } from "@/lib/db";
 
 export function insertImages(
-  db: DatabaseSync,
+  db: Db,
   productId: number,
   name: string,
   images: Array<{ url: string; is_360: number }>

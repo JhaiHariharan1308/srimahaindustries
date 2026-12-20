@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, GitCompare, Heart, Menu, Phone, Search, ShoppingBag, X } from "lucide-react";
+import { ChevronDown, GitCompare, Heart, Menu, Phone, Search, ShoppingBag, User, X } from "lucide-react";
 import { formatPhone, telHref } from "@/lib/format";
+import { CATALOGUE_ONLY } from "@/lib/site";
 import Sheet from "./Sheet";
 import { useStore } from "./StoreProvider";
 
@@ -68,7 +69,7 @@ function SearchForm({ onDone, autoFocus }: { onDone?: () => void; autoFocus?: bo
 }
 
 export default function Navbar({ categories }: { categories: NavCategory[] }) {
-  const { cart, setIsCartOpen, compareList, wishlistIds, settings } = useStore();
+  const { cart, setIsCartOpen, compareList, wishlistIds, settings, user } = useStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [catOpen, setCatOpen] = useState(false);
@@ -77,6 +78,11 @@ export default function Navbar({ categories }: { categories: NavCategory[] }) {
   if (pathname.startsWith("/admin")) return null;
 
   const cartCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+  const account = user
+    ? user.role === "admin"
+      ? { href: "/admin", label: "Admin panel" }
+      : { href: "/account", label: "My account" }
+    : { href: "/login", label: "Sign in" };
   const closeMenu = () => setMenuOpen(false);
   const current = (href: string) => (pathname.startsWith(href) ? "page" : undefined);
 
@@ -128,6 +134,16 @@ export default function Navbar({ categories }: { categories: NavCategory[] }) {
               <span className="badge-count absolute right-0 top-0">{compareList.length}</span>
             )}
           </Link>
+          {!CATALOGUE_ONLY && (
+            <Link
+              href={account.href}
+              aria-label={account.label}
+              title={account.label}
+              className={`icon-btn hover:bg-light-grey max-[359px]:hidden ${user ? "text-brand-red" : ""}`}
+            >
+              <User className="size-5" />
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => setIsCartOpen(true)}
@@ -223,7 +239,11 @@ export default function Navbar({ categories }: { categories: NavCategory[] }) {
           </div>
           <nav aria-label="Mobile" className="flex-1 overflow-y-auto overscroll-contain px-4 py-3">
             <ul className="font-semibold">
-              {[...LINKS, { href: "/wishlist", label: `Wishlist (${wishlistIds.length})` }].map((l) => (
+              {[
+                ...LINKS,
+                { href: "/wishlist", label: `Wishlist (${wishlistIds.length})` },
+                ...(CATALOGUE_ONLY ? [] : [account]),
+              ].map((l) => (
                 <li key={l.href}>
                   <Link
                     href={l.href}

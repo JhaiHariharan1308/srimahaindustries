@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import EnquiryCartDrawer from "@/components/EnquiryCartDrawer";
 import FloatingBar from "@/components/FloatingBar";
+import { getSession } from "@/lib/auth";
 import { getCategories, getSiteSettings } from "@/lib/queries";
 import { jsonLd, SITE_NAME, SITE_URL } from "@/lib/site";
 
@@ -44,12 +45,14 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const settings = getSiteSettings() as unknown as SiteSettings;
   const categories = getCategories().map(({ name, slug }) => ({ name, slug }));
 
+  const user = await getSession();
+
   return (
-    <html lang="en" className={`${archivo.variable} antialiased`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${archivo.variable} antialiased`}>
       <body className="flex min-h-dvh flex-col">
         <a
           href="#main"
@@ -77,7 +80,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             }),
           }}
         />
-        <StoreProvider settings={settings}>
+        <StoreProvider settings={settings} user={user}>
           <Navbar categories={categories} />
           <main id="main" tabIndex={-1} className="flex-1 outline-none">
             {children}

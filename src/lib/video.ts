@@ -1,3 +1,5 @@
+import { isOwnFile } from "./site";
+
 /** The YouTube video id in a watch, share, shorts or embed link, or null. */
 export function youtubeId(url: string): string | null {
   const m = url.match(
@@ -7,5 +9,5 @@ export function youtubeId(url: string): string | null {
 }
 
 export function isPlayableVideoUrl(url: string): boolean {
-  return Boolean(youtubeId(url)) || /^\/(?!\/)[\w./-]+\.(mp4|webm)$/i.test(url);
+  return Boolean(youtubeId(url)) || (isOwnFile(url) && /\.(mp4|webm)$/i.test(url));
 }

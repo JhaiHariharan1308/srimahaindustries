@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminOnly, fail, handle, notSaved } from "@/lib/api";
+import { getCustomerSession } from "@/lib/auth";
 import { createEnquiry, getEnquiries } from "@/lib/queries";
 import { clientIp, isLimited, recordHit } from "@/lib/rate-limit";
 import { isValidPhone, PHONE_ERROR } from "@/lib/validate";
@@ -48,6 +49,7 @@ export async function POST(req: NextRequest) {
       businessName: text("businessName", 160),
       city: text("city", 120),
       notes,
+      userId: (await getCustomerSession())?.id,
       items: items.map((i) => ({
         productId: Number(i?.productId) || 0,
         quantity: Number(i?.quantity),

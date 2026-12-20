@@ -11,3 +11,4 @@ export function isValidPhone(value: string): boolean {
 
 export const PHONE_ERROR = "Enter a valid mobile number, for example 98765 43210.";
 export const MAX_QUANTITY = 999;
+export const MIN_PASSWORD = { admin: 10, customer: 8 } as const;

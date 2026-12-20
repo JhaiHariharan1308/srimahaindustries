@@ -11,7 +11,7 @@ npm run build    # check and build for the public site
 npm start        # run the built site
 ```
 
-The admin panel is at `/admin`. On a new database the user name is `admin` and the setup password is in `data/setup-password`. The first sign-in asks for a new password.
+On a new database the user name is `admin` and the setup password is in `data/setup-password`. The first sign-in asks for a new password.
 
 ## Settings for the server
 
@@ -24,9 +24,23 @@ All are optional on your own computer. Set them on the hosting server.
 | `ADMIN_SETUP_PASSWORD` | Password for the first admin account. If it is missing, a random one is written to `setup-password` in the data folder. |
 | `ADMIN_SESSION_SECRET` | Long random text that signs staff sessions. If it is missing, one is created in the data folder. |
 
+## Accounts
+
+Everyone signs in at `/login`. The account decides which page opens:
+
+- **Admin** (user name `admin`): the admin panel at `/admin`.
+- **Customer** (mobile number): `/account`, with their own enquiries and status. Customers make their own account.
+
+Admins can reset a customer's password in the Customers tab. Enquiries can also be sent without an account.
+
 ## On Vercel
 
-Vercel has no permanent disk, so the site runs there in catalogue mode: every page works from the built-in catalogue, enquiries open in WhatsApp, and the admin panel is off. To change machines or prices, edit `src/lib/seed.ts` and push. Any host with a disk and `DATA_DIR` set gets the full site.
+Vercel has no permanent disk, so accounts, the admin panel and saved enquiries need an online database. Until one is connected, the site shows the built-in catalogue and enquiries open in WhatsApp.
+
+1. In the Vercel project, open **Storage** and add **Turso**. This sets `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Choose the Mumbai region if it is offered.
+2. In **Storage**, add **Blob** with public access, for photos and videos. This sets `BLOB_READ_WRITE_TOKEN`.
+3. In **Settings, Environment Variables**, add `ADMIN_SETUP_PASSWORD` with a strong password.
+4. Redeploy. The first visit fills the database with the catalogue. Sign in as `admin` and choose a new password.
 
 ## Your data
 
@@ -34,8 +48,8 @@ Everything that changes lives in the data folder: the database (`srimaha.db`, `s
 
 - **Back up the whole folder**, with the site stopped. `srimaha.db` alone can miss recent changes, because the newest ones are in the `-wal` file.
 - **Host on a server with a permanent disk.** Services that reset their disk, such as Vercel, would lose enquiries and uploads.
-- Run one copy of the site at a time. Sign-in and enquiry limits are kept in memory.
-- Those limits use the visitor's address from the `x-forwarded-for` header. Put the site behind a proxy that sets this header.
+- Run one copy of the site at a time when the database is a file.
+- Sign-in and enquiry limits use the visitor's address from the `x-forwarded-for` header. Put the site behind a proxy that sets this header.
 
 ## Rules worth knowing
 

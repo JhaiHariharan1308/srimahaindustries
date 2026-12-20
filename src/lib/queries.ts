@@ -1,9 +1,9 @@
 import { getDb, transaction } from "./db";
 import { calculateTotals } from "./format";
-import { ensureSeeded } from "./seed";
 import { MAX_QUANTITY } from "./validate";
 import type {
   Category,
+  CustomerAccount,
   EnquiryItemRecord,
   EnquiryRecord,
   EnquiryStatus,
@@ -64,7 +64,6 @@ function hydrateProduct(row: Record<string, unknown>, images: ProductImage[]): P
 }
 
 export function getCategories(includeInactive = false): Category[] {
-  ensureSeeded();
   const db = getDb();
   const where = includeInactive ? "" : "WHERE c.is_active = 1";
   const rows = db
@@ -104,7 +103,6 @@ export function getProducts(filters: ProductFilterOptions = {}): {
   products: Product[];
   total: number;
 } {
-  ensureSeeded();
   const db = getDb();
   const conditions: string[] = [];
   const params: (string | number)[] = [];
@@ -236,7 +234,6 @@ export function getProductBySlug(slug: string, recordView = false): {
   product: Product;
   related: Product[];
 } | null {
-  ensureSeeded();
   const db = getDb();
   const row = db
     .prepare(
@@ -288,7 +285,6 @@ export function getProductBySlug(slug: string, recordView = false): {
 }
 
 export function getVideos(includeInactive = false): ProductVideo[] {
-  ensureSeeded();
   const rows = getDb()
     .prepare(
       `SELECT v.*, p.name as product_name
@@ -303,7 +299,6 @@ export function getVideos(includeInactive = false): ProductVideo[] {
 
 /** Machines in enquiries the team has confirmed or completed. Empty until there are real sales. */
 export function getBestSellers(limit = 4): Product[] {
-  ensureSeeded();
   const rows = getDb()
     .prepare(
       `SELECT ei.product_id as id, SUM(ei.quantity) as qty
@@ -323,7 +318,6 @@ export function getBestSellers(limit = 4): Product[] {
 }
 
 export function getSiteSettings(): Record<string, string> {
-  ensureSeeded();
   const db = getDb();
   const rows = db.prepare("SELECT key, value FROM site_settings").all() as {
     key: string;
@@ -337,7 +331,6 @@ export function getSiteSettings(): Record<string, string> {
 }
 
 export function updateSiteSetting(key: string, value: string): void {
-  ensureSeeded();
   const db = getDb();
   db.prepare(
     `INSERT INTO site_settings (key, value, updated_at)
@@ -356,9 +349,10 @@ export function createEnquiry(input: {
   businessName?: string;
   city?: string;
   notes?: string;
+  /** The signed-in customer, if any. */
+  userId?: number;
   items: Array<{ productId: number; quantity: number }>;
 }): { enquiryCode: string; enquiryId: number; subtotal: number | null; gstTotal: number | null } {
-  ensureSeeded();
   const db = getDb();
 
   return transaction(db, () => {
@@ -413,10 +407,10 @@ export function createEnquiry(input: {
     const enquiryId = Number(
       db
         .prepare(
-          `INSERT INTO enquiries (enquiry_code, customer_id, status, notes, subtotal, gst_total)
-           VALUES (?, ?, 'New', ?, ?, ?)`
+          `INSERT INTO enquiries (enquiry_code, customer_id, status, notes, subtotal, gst_total, user_id)
+           VALUES (?, ?, 'New', ?, ?, ?, ?)`
         )
-        .run(enquiryCode, customerId, input.notes?.trim() || null, subtotal, gstTotal)
+        .run(enquiryCode, customerId, input.notes?.trim() || null, subtotal, gstTotal, input.userId ?? null)
         .lastInsertRowid
     );
 
@@ -432,11 +426,30 @@ export function createEnquiry(input: {
   });
 }
 
+/** A customer's own enquiries. Staff notes are left out. */
+export function getUserEnquiries(userId: number): EnquiryRecord[] {
+  return readEnquiries("WHERE e.user_id = ?", [userId]).map((e) => ({ ...e, admin_notes: null }));
+}
+
+export function getCustomerAccounts(): CustomerAccount[] {
+  return getDb()
+    .prepare(
+      `SELECT u.id, u.name, u.mobile, u.business_name, u.city, u.created_at, COUNT(e.id) AS enquiries
+       FROM users u LEFT JOIN enquiries e ON e.user_id = u.id
+       GROUP BY u.id ORDER BY u.id DESC`
+    )
+    .all()
+    .map((r) => ({ ...r })) as unknown as CustomerAccount[];
+}
+
 export function getEnquiries(status?: string): EnquiryRecord[] {
-  ensureSeeded();
+  return status && status !== "all"
+    ? readEnquiries("WHERE e.status = ?", [status])
+    : readEnquiries("", []);
+}
+
+function readEnquiries(where: string, params: Array<string | number>): EnquiryRecord[] {
   const db = getDb();
-  const where = status && status !== "all" ? "WHERE e.status = ?" : "";
-  const params = status && status !== "all" ? [status] : [];
 
   const rows = db
     .prepare(
@@ -448,7 +461,11 @@ export function getEnquiries(status?: string): EnquiryRecord[] {
     )
     .all(...params) as Record<string, unknown>[];
 
-  const items = db.prepare("SELECT * FROM enquiry_items").all() as unknown as EnquiryItemRecord[];
+  const items = db
+    .prepare(
+      `SELECT i.* FROM enquiry_items i JOIN enquiries e ON e.id = i.enquiry_id ${where} ORDER BY i.id`
+    )
+    .all(...params) as unknown as EnquiryItemRecord[];
   const itemMap = new Map<number, EnquiryItemRecord[]>();
   for (const it of items) {
     const list = itemMap.get(it.enquiry_id) || [];
@@ -481,7 +498,6 @@ export function updateEnquiryStatus(
   status: EnquiryStatus,
   adminNotes?: string
 ): boolean {
-  ensureSeeded();
   const db = getDb();
   const res = db.prepare(
     `UPDATE enquiries
@@ -492,7 +508,6 @@ export function updateEnquiryStatus(
 }
 
 export function getAdminAnalytics() {
-  ensureSeeded();
   const db = getDb();
 
   const totalEnquiries = (

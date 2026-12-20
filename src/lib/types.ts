@@ -127,3 +127,27 @@ export interface EnquiryRecord {
   updated_at: string;
   items: EnquiryItemRecord[];
 }
+
+export type Role = "admin" | "customer";
+
+/** The signed-in person, safe to send to their own browser. */
+export interface SessionUser {
+  role: Role;
+  id: number;
+  name: string;
+  mobile: string;
+  businessName: string;
+  city: string;
+  mustChangePassword: boolean;
+}
+
+/** A customer account as staff see it. */
+export interface CustomerAccount {
+  id: number;
+  name: string;
+  mobile: string;
+  business_name: string | null;
+  city: string | null;
+  created_at: string;
+  enquiries: number;
+}

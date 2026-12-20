@@ -1,11 +1,7 @@
 import type { NextRequest } from "next/server";
+import { getDb } from "./db";
 
-interface Bucket {
-  count: number;
-  resetAt: number;
-}
-
-const buckets = new Map<string, Bucket>();
+/** Attempt counters, kept in the database so every copy of the website shares them. */
 
 export function clientIp(req: NextRequest): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
@@ -13,20 +9,22 @@ export function clientIp(req: NextRequest): string {
 
 /** True when the key has already used up its allowance for the current window. */
 export function isLimited(key: string, max: number): boolean {
-  const b = buckets.get(key);
-  return Boolean(b && b.resetAt > Date.now() && b.count >= max);
+  const row = getDb()
+    .prepare("SELECT count FROM rate_limits WHERE key = ? AND reset_at > ?")
+    .get(key, Date.now());
+  return Number(row?.count ?? 0) >= max;
 }
 
 export function recordHit(key: string, windowMs: number): void {
   const now = Date.now();
-  if (buckets.size > 5000) {
-    for (const [k, b] of buckets) if (b.resetAt <= now) buckets.delete(k);
-  }
-  const b = buckets.get(key);
-  if (!b || b.resetAt <= now) buckets.set(key, { count: 1, resetAt: now + windowMs });
-  else b.count += 1;
+  const db = getDb();
+  db.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").run(now);
+  db.prepare(
+    `INSERT INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)
+     ON CONFLICT(key) DO UPDATE SET count = count + 1`
+  ).run(key, now + windowMs);
 }
 
 export function clearHits(key: string): void {
-  buckets.delete(key);
+  getDb().prepare("DELETE FROM rate_limits WHERE key = ?").run(key);
 }

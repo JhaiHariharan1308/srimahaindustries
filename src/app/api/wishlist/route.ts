@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
-import { ensureSeeded } from "@/lib/seed";
 import { CATALOGUE_ONLY } from "@/lib/site";
 
 const WISHLIST_COOKIE = "srimaha_sid";
@@ -43,7 +42,6 @@ async function getOrCreateSessionId(): Promise<{ sid: string; isNew: boolean }> 
 
 export async function GET() {
   try {
-    ensureSeeded();
     if (CATALOGUE_ONLY) return await cookieWishlist();
     const { sid, isNew } = await getOrCreateSessionId();
     const db = getDb();
@@ -68,7 +66,6 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
-    ensureSeeded();
     const { productId } = await req.json();
     if (CATALOGUE_ONLY) return await cookieWishlist(Number(productId) || 0);
     const { sid } = await getOrCreateSessionId();

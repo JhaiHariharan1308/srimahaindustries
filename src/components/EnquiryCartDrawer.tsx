@@ -12,7 +12,7 @@ import Sheet, { SheetHeader } from "./Sheet";
 import { useStore } from "./StoreProvider";
 
 export default function EnquiryCartDrawer() {
-  const { cart, isCartOpen, setIsCartOpen, updateCartQty, removeFromCart, clearCart, settings } =
+  const { cart, isCartOpen, setIsCartOpen, updateCartQty, removeFromCart, clearCart, settings, user } =
     useStore();
   const [sent, setSent] = useState<{ code: string; whatsapp: string } | null>(null);
 
@@ -68,6 +68,11 @@ export default function EnquiryCartDrawer() {
                 <MessageCircle className="size-5" />
                 Send on WhatsApp
               </a>
+              {user?.role === "customer" && (
+                <Link href="/account" onClick={close} className="btn btn-dark w-full">
+                  See it in my account
+                </Link>
+              )}
               <button type="button" onClick={close} className="btn btn-outline w-full">
                 Keep browsing
               </button>

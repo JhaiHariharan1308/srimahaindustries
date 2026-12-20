@@ -1,5 +1,4 @@
-import { getDb } from "./db";
-import { createSetupPassword, hashPassword } from "./auth";
+import type { Db } from "./db";
 
 interface SeedCategory {
   name: string;
@@ -1458,18 +1457,8 @@ const PRODUCTS: SeedProduct[] = [
   },
 ];
 
-let seeded = false;
-
-export function ensureSeeded(): void {
-  if (seeded) return;
-  const db = getDb();
-
-  const catCount = (db.prepare("SELECT COUNT(*) as c FROM categories").get() as { c: number }).c;
-  if (catCount > 0) {
-    seeded = true;
-    return;
-  }
-
+/** Fills an empty database with the original catalogue and contact details. */
+export function seedCatalogue(db: Db): void {
   // Seed default site settings
   const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)"
@@ -1482,12 +1471,6 @@ export function ensureSeeded(): void {
     "address",
     "S.F.No.516/6C5A, Bye Pass Road, Padamudipalayam, Paramathi Velur, Namakkal – 638182, Tamil Nadu, India."
   );
-
-  // Seed default admin user
-  const insertAdmin = db.prepare(
-    "INSERT OR IGNORE INTO admin_users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?)"
-  );
-  insertAdmin.run("admin", hashPassword(createSetupPassword()), "Sri Maha Admin", "admin");
 
   // Seed categories
   const insertCat = db.prepare(`
@@ -1584,5 +1567,4 @@ export function ensureSeeded(): void {
     "Official brand introduction of Sri Maha Industries, Paramathi Velur, Namakkal.",
     "0:09"
   );
-  seeded = true;
 }

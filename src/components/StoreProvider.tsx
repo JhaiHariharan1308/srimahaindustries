@@ -11,7 +11,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { createPersistentList, type PersistentList } from "@/lib/persistent-store";
-import type { EnquiryCartItem, Product } from "@/lib/types";
+import type { EnquiryCartItem, Product, SessionUser } from "@/lib/types";
 import { MAX_QUANTITY } from "@/lib/validate";
 
 export interface SiteSettings {
@@ -38,6 +38,7 @@ interface StoreContextValue {
   wishlistIds: number[];
   toggleWishlist: (productId: number) => Promise<void>;
   settings: SiteSettings;
+  user: SessionUser | null;
   notify: (message: string) => void;
 }
 
@@ -78,9 +79,11 @@ const clearCompare = () => compareStore.set(() => []);
 
 export function StoreProvider({
   settings,
+  user,
   children,
 }: {
   settings: SiteSettings;
+  user: SessionUser | null;
   children: React.ReactNode;
 }) {
   const cart = useList(cartStore);
@@ -186,9 +189,10 @@ export function StoreProvider({
       wishlistIds,
       toggleWishlist,
       settings,
+      user,
       notify,
     }),
-    [cart, addToCart, isCartOpen, compareList, toggleCompare, wishlistIds, toggleWishlist, settings, notify]
+    [cart, addToCart, isCartOpen, compareList, toggleCompare, wishlistIds, toggleWishlist, settings, user, notify]
   );
 
   return (

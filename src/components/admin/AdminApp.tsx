@@ -3,39 +3,37 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import type { Category, EnquiryRecord, Product, ProductVideo } from "@/lib/types";
+import type { Category, CustomerAccount, EnquiryRecord, Product, ProductVideo } from "@/lib/types";
 import type { SiteSettings } from "../StoreProvider";
+import { signOut } from "../AccountActions";
 import CategoriesPanel from "./CategoriesPanel";
+import CustomersPanel from "./CustomersPanel";
 import EnquiriesPanel from "./EnquiriesPanel";
-import { LoginForm, PasswordForm } from "./forms";
+import { PasswordForm } from "./forms";
 import OverviewPanel, { type AnalyticsData } from "./OverviewPanel";
 import ProductsPanel from "./ProductsPanel";
 import { messageOf, request } from "./request";
 import SettingsPanel from "./SettingsPanel";
 import VideosPanel from "./VideosPanel";
 
-export interface AdminUser {
-  username: string;
-  fullName: string;
-  mustChangePassword: boolean;
-}
-
 interface AdminData {
   analytics: AnalyticsData;
   enquiries: EnquiryRecord[];
+  customers: CustomerAccount[];
   products: Product[];
   categories: Category[];
   videos: ProductVideo[];
   settings: SiteSettings;
 }
 
-const TABS = ["Enquiries", "Products", "Categories", "Videos", "Overview", "Settings"] as const;
+const TABS = ["Enquiries", "Customers", "Products", "Categories", "Videos", "Overview", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 async function loadAll(): Promise<AdminData> {
-  const [analytics, e, p, c, v, s] = await Promise.all([
+  const [analytics, e, u, p, c, v, s] = await Promise.all([
     request<AnalyticsData>("/api/admin/analytics"),
     request<{ enquiries: EnquiryRecord[] }>("/api/enquiries"),
+    request<{ users: CustomerAccount[] }>("/api/users"),
     request<{ products: Product[] }>("/api/products?includeInactive=1&limit=500&sort=newest"),
     request<{ categories: Category[] }>("/api/categories?includeInactive=1"),
     request<{ videos: ProductVideo[] }>("/api/videos?includeInactive=1"),
@@ -44,6 +42,7 @@ async function loadAll(): Promise<AdminData> {
   return {
     analytics,
     enquiries: e.enquiries,
+    customers: u.users,
     products: p.products,
     categories: c.categories,
     videos: v.videos,
@@ -51,8 +50,8 @@ async function loadAll(): Promise<AdminData> {
   };
 }
 
-export default function AdminApp() {
-  const [user, setUser] = useState<AdminUser | null | undefined>(undefined);
+export default function AdminApp({ mustChangePassword }: { mustChangePassword: boolean }) {
+  const [locked, setLocked] = useState(mustChangePassword);
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("Enquiries");
@@ -69,40 +68,19 @@ export default function AdminApp() {
   );
 
   useEffect(() => {
-    request<{ user: AdminUser | null }>("/api/admin/me")
-      .then((d) => setUser(d.user))
-      .catch(() => setUser(null));
-  }, []);
+    if (!locked) refresh();
+  }, [locked, refresh]);
 
-  const ready = Boolean(user && !user.mustChangePassword);
-  useEffect(() => {
-    if (ready) refresh();
-  }, [ready, refresh]);
-
-  if (user === undefined) {
-    return <p className="py-24 text-center text-muted">Loading…</p>;
-  }
-
-  if (!user || user.mustChangePassword) {
+  if (locked) {
     return (
       <div className="mx-auto max-w-md px-4 py-12">
         <Image src="/brand/logo.png" alt="Sri Maha Industries" width={96} height={96} className="mx-auto" />
         <div className="mt-6 rounded-md border border-line p-6">
-          {!user ? (
-            <>
-              <h1 className="display mb-5 text-2xl">Staff sign-in</h1>
-              <LoginForm onDone={setUser} />
-            </>
-          ) : (
-            <>
-              <h1 className="display text-2xl">Choose a new password</h1>
-              <p className="mb-5 mt-2 text-muted">
-                This account still uses the password it was set up with. Change it to open the admin
-                panel.
-              </p>
-              <PasswordForm onDone={() => setUser({ ...user, mustChangePassword: false })} />
-            </>
-          )}
+          <h1 className="display text-2xl">Choose a new password</h1>
+          <p className="mb-5 mt-2 text-muted">
+            This account still uses the password it was set up with. Change it to open the admin panel.
+          </p>
+          <PasswordForm onDone={() => setLocked(false)} />
         </div>
         <p className="mt-5 text-center">
           <Link href="/" className="inline-flex min-h-11 items-center font-semibold underline">
@@ -130,11 +108,7 @@ export default function AdminApp() {
           <button
             type="button"
             className="btn btn-ghost-dark px-4"
-            onClick={async () => {
-              await request("/api/admin/logout", "POST").catch(() => {});
-              setData(null);
-              setUser(null);
-            }}
+            onClick={signOut}
           >
             Sign out
           </button>
@@ -169,6 +143,7 @@ export default function AdminApp() {
         ) : (
           <>
             {tab === "Enquiries" && <EnquiriesPanel enquiries={data.enquiries} refresh={refresh} />}
+            {tab === "Customers" && <CustomersPanel customers={data.customers} />}
             {tab === "Products" && (
               <ProductsPanel products={data.products} categories={data.categories} refresh={refresh} />
             )}

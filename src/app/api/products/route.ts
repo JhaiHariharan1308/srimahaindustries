@@ -3,7 +3,6 @@ import { adminOnly, fail, handle } from "@/lib/api";
 import { getDb, transaction } from "@/lib/db";
 import { InputError, parseImages, parseProductInput, slugify, syncSpecs } from "@/lib/product-input";
 import { getProducts, PRODUCT_SORTS, type ProductSort } from "@/lib/queries";
-import { ensureSeeded } from "@/lib/seed";
 import { insertImages } from "./images";
 
 export async function GET(req: NextRequest) {
@@ -42,7 +41,6 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   return adminOnly("POST /api/products", "Failed to create product", async () => {
-    ensureSeeded();
     const body = await req.json();
     const values = parseProductInput({ in_stock: 1, ...body });
     if (!values.name || !values.model || !values.category_id) {

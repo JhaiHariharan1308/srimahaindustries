@@ -1,3 +1,5 @@
+import { isOwnFile } from "./site";
+
 /** Turns admin form data into database values. Only fields that were sent are returned. */
 
 type Value = string | number | null;
@@ -78,7 +80,7 @@ export function parseImages(value: unknown): Array<{ url: string; is_360: number
   if (!Array.isArray(value)) return undefined;
   return value.map((img) => {
     const url = String((img as { url?: unknown })?.url ?? "");
-    if (!/^\/(?!\/)[\w./-]+$/.test(url)) throw new InputError("One of the images is not valid.");
+    if (!isOwnFile(url)) throw new InputError("One of the images is not valid.");
     return { url, is_360: (img as { is_360?: boolean }).is_360 ? 1 : 0 };
   });
 }

@@ -1,7 +1,11 @@
 import { DatabaseSync } from "node:sqlite";
+import crypto from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import fs from "node:fs";
+import { hashPassword } from "./password";
+import { BASE_SCHEMA, MIGRATIONS } from "./schema";
+import { seedCatalogue } from "./seed";
 import { CATALOGUE_ONLY } from "./site";
 
 /** Holds the database, uploads and session secret. Point DATA_DIR at a permanent disk when hosting. */
@@ -12,208 +16,229 @@ export const DATA_DIR = process.env.DATA_DIR
     : path.join(process.cwd(), "data");
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const DB_PATH = path.join(DATA_DIR, "srimaha.db");
+const SETUP_PASSWORD_FILE = path.join(DATA_DIR, "setup-password");
+
+/** An online Turso database, for hosting such as Vercel that has no permanent disk. */
+export const ONLINE_DB_URL = process.env.DATA_DIR ? "" : process.env.TURSO_DATABASE_URL || "";
+
+type Value = string | number | null;
+export type Row = Record<string, unknown>;
+
+export interface Statement {
+  get(...params: Value[]): Row | undefined;
+  all(...params: Value[]): Row[];
+  run(...params: Value[]): { changes: number | bigint; lastInsertRowid: number | bigint };
+}
+
+/** The part of node:sqlite this website uses; the online database offers the same. */
+export interface Db {
+  prepare(sql: string): Statement;
+  exec(sql: string): void;
+}
 
 declare global {
-  var __srimahaDbV2: DatabaseSync | undefined;
-}
-
-function getConnection(): DatabaseSync {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const db = new DatabaseSync(DB_PATH);
-  db.exec("PRAGMA busy_timeout = 5000;");
-  db.exec("PRAGMA journal_mode = WAL;");
-  // Copy changes into srimaha.db often, so a backup of that file is never far behind.
-  db.exec("PRAGMA wal_autocheckpoint = 50;");
-  db.exec("PRAGMA foreign_keys = ON;");
-  initSchema(db);
-  migrate(db);
-  db.exec("PRAGMA wal_checkpoint(PASSIVE);");
-  return db;
-}
-
-function initSchema(db: DatabaseSync): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      description TEXT,
-      image_url TEXT,
-      sort_order INTEGER DEFAULT 0,
-      is_active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS products (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      category_id INTEGER NOT NULL,
-      name TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE,
-      model TEXT NOT NULL,
-      description TEXT,
-      motor_spec TEXT,
-      motor_hp REAL,
-      phase TEXT DEFAULT 'Single Phase',
-      capacity TEXT,
-      capacity_numeric REAL,
-      weight TEXT,
-      dimensions TEXT,
-      chamber_size TEXT,
-      jali_size TEXT,
-      hopper_capacity TEXT,
-      price REAL,
-      gst_rate REAL DEFAULT 18,
-      gst_included INTEGER DEFAULT 0,
-      in_stock INTEGER DEFAULT 1,
-      is_featured INTEGER DEFAULT 0,
-      is_active INTEGER DEFAULT 1,
-      popularity INTEGER DEFAULT 0,
-      business_types TEXT DEFAULT '[]',
-      features TEXT DEFAULT '[]',
-      specs_json TEXT DEFAULT '{}',
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS product_images (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_id INTEGER NOT NULL,
-      image_url TEXT NOT NULL,
-      alt_text TEXT,
-      is_primary INTEGER DEFAULT 0,
-      is_360 INTEGER DEFAULT 0,
-      sort_order INTEGER DEFAULT 0,
-      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS product_videos (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_id INTEGER,
-      category_slug TEXT,
-      title TEXT NOT NULL,
-      video_type TEXT NOT NULL,
-      video_url TEXT NOT NULL,
-      thumbnail_url TEXT,
-      description TEXT,
-      duration TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS customers (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      mobile TEXT NOT NULL,
-      whatsapp TEXT,
-      business_name TEXT,
-      city TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS enquiries (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      enquiry_code TEXT NOT NULL UNIQUE,
-      customer_id INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'New',
-      notes TEXT,
-      subtotal REAL,
-      gst_total REAL,
-      admin_notes TEXT,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS enquiry_items (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      enquiry_id INTEGER NOT NULL,
-      product_id INTEGER NOT NULL,
-      product_name TEXT NOT NULL,
-      model TEXT NOT NULL,
-      quantity INTEGER NOT NULL DEFAULT 1,
-      unit_price REAL,
-      gst_rate REAL,
-      FOREIGN KEY (enquiry_id) REFERENCES enquiries(id) ON DELETE CASCADE,
-      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS admin_users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      username TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      full_name TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'admin',
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS wishlist (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      session_id TEXT NOT NULL,
-      product_id INTEGER NOT NULL,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      UNIQUE(session_id, product_id),
-      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-    );
-
-    CREATE TABLE IF NOT EXISTS site_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS product_views (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      product_id INTEGER NOT NULL,
-      viewed_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-    );
-  `);
+  var __srimahaDbV3: Db | undefined;
 }
 
 /** Runs fn inside a transaction; everything is undone if it throws. */
-export function transaction<T>(db: DatabaseSync, fn: () => T): T {
+export function transaction<T>(db: Db, fn: () => T): T {
   db.exec("BEGIN IMMEDIATE");
   try {
     const result = fn();
     db.exec("COMMIT");
     return result;
   } catch (err) {
-    db.exec("ROLLBACK");
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // The connection may already have dropped the transaction; the first error matters.
+    }
     throw err;
   }
 }
 
-function migrate(db: DatabaseSync): void {
+// ---------- Database file on this computer or server ----------
+
+function openFile(): Db {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const db = new DatabaseSync(DB_PATH) as unknown as Db;
+  db.exec("PRAGMA busy_timeout = 5000;");
+  db.exec("PRAGMA journal_mode = WAL;");
+  // Copy changes into srimaha.db often, so a backup of that file is never far behind.
+  db.exec("PRAGMA wal_autocheckpoint = 50;");
+  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec(BASE_SCHEMA);
   transaction(db, () => {
     const version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-    if (version < 1) {
-      db.exec(`
-        ALTER TABLE product_videos ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
-
-        -- These entries were titled as machine demonstrations but only played the logo
-        -- animation. They are kept, hidden, until a real video is attached.
-        UPDATE product_videos SET is_active = 0
-          WHERE video_url = '/brand/Maha_Industries_Logo_Animation_9x16.mp4'
-            AND title NOT LIKE '%Official Brand Introduction%';
-        UPDATE product_videos
-          SET description = 'Official brand introduction of Sri Maha Industries, Paramathi Velur, Namakkal.',
-              duration = '0:09'
-          WHERE title LIKE '%Official Brand Introduction%';
-
-        CREATE INDEX IF NOT EXISTS idx_images_product ON product_images(product_id);
-        CREATE INDEX IF NOT EXISTS idx_views_product ON product_views(product_id);
-        CREATE INDEX IF NOT EXISTS idx_items_enquiry ON enquiry_items(enquiry_id);
-        CREATE INDEX IF NOT EXISTS idx_items_product ON enquiry_items(product_id);
-        PRAGMA user_version = 1;
-      `);
+    if (version < MIGRATIONS.length) {
+      for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
+      db.exec(`PRAGMA user_version = ${MIGRATIONS.length};`);
+    }
+    if (!db.prepare("SELECT 1 FROM categories LIMIT 1").get()) {
+      seedCatalogue(db);
+      createFirstAdmin(db);
     }
   });
+  db.exec("PRAGMA wal_checkpoint(PASSIVE);");
+  return db;
 }
 
-export function getDb(): DatabaseSync {
-  if (!globalThis.__srimahaDbV2) {
-    globalThis.__srimahaDbV2 = getConnection();
+// ---------- Online database ----------
+
+const quote = (v: unknown) =>
+  v === null || v === undefined
+    ? "NULL"
+    : typeof v === "number" || typeof v === "bigint"
+      ? String(v)
+      : `'${String(v).replace(/'/g, "''")}'`;
+
+/** Builds the starting database in memory and returns it as one script, safe to run twice. */
+function startingScript(): string {
+  const memory = new DatabaseSync(":memory:") as unknown as Db;
+  memory.exec(BASE_SCHEMA);
+  for (const sql of MIGRATIONS) memory.exec(sql);
+  seedCatalogue(memory);
+
+  const objects = memory
+    .prepare(
+      `SELECT type, name, sql FROM sqlite_master
+       WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'index', rowid`
+    )
+    .all() as { type: string; name: string; sql: string }[];
+  const create = objects.map((o) =>
+    o.sql.replace(/^CREATE (TABLE|INDEX) (?:IF NOT EXISTS )?/i, "CREATE $1 IF NOT EXISTS ")
+  );
+  const insert = objects
+    .filter((o) => o.type === "table")
+    .flatMap((o) =>
+      memory
+        .prepare(`SELECT * FROM ${o.name}`)
+        .all()
+        .map(
+          (r) =>
+            `INSERT OR IGNORE INTO ${o.name} (${Object.keys(r).join(", ")}) VALUES (${Object.values(r).map(quote).join(", ")})`
+        )
+    );
+  return [
+    "BEGIN IMMEDIATE",
+    ...create,
+    ...insert,
+    `INSERT OR REPLACE INTO app_meta (key, value) VALUES ('schema', '${MIGRATIONS.length}')`,
+    "COMMIT",
+  ].join(";\n");
+}
+
+function openOnline(url: string): Db {
+  type Connection = Db & { inTransaction: boolean };
+  const connect = () => {
+    // Loaded only when used: it is a native module that other hosting does not need.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Database = require("libsql") as new (u: string, o: object) => Connection;
+    return new Database(url, { authToken: process.env.TURSO_AUTH_TOKEN || "" });
+  };
+  let connection = connect();
+  let inTransaction = false;
+
+  /** The server closes idle connections, so the first use after a pause may need a new one. */
+  const attempt = <T>(fn: (c: Connection) => T): T => {
+    try {
+      return fn(connection);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (inTransaction || !/stream|baton|connection (closed|reset)/i.test(message)) throw err;
+      connection = connect();
+      return fn(connection);
+    }
+  };
+
+  const db: Db = {
+    exec(sql) {
+      attempt((c) => c.exec(sql));
+      if (/^\s*BEGIN[^;]*;?\s*$/i.test(sql)) inTransaction = true;
+      if (/^\s*(COMMIT|ROLLBACK);?\s*$/i.test(sql)) inTransaction = false;
+    },
+    prepare: (sql) => ({
+      get: (...p) => attempt((c) => c.prepare(sql).get(...p)),
+      all: (...p) => attempt((c) => c.prepare(sql).all(...p)),
+      run: (...p) => attempt((c) => c.prepare(sql).run(...p)),
+    }),
+  };
+
+  const ready = db
+    .prepare("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'app_meta'")
+    .get();
+  const version = ready
+    ? Number(db.prepare("SELECT value FROM app_meta WHERE key = 'schema'").get()?.value ?? 0)
+    : 0;
+  if (!version) {
+    db.exec(startingScript());
+  } else if (version < MIGRATIONS.length) {
+    transaction(db, () => {
+      for (const sql of MIGRATIONS.slice(version)) db.exec(sql);
+      db.prepare("UPDATE app_meta SET value = ? WHERE key = 'schema'").run(String(MIGRATIONS.length));
+    });
   }
-  return globalThis.__srimahaDbV2;
+  return db;
+}
+
+/** The open database, created and filled with the catalogue on first use. */
+export function getDb(): Db {
+  return (globalThis.__srimahaDbV3 ??= ONLINE_DB_URL ? openOnline(ONLINE_DB_URL) : openFile());
+}
+
+// ---------- First admin and session secret ----------
+
+/** The first admin's password, which must be changed at first sign-in. Null when none was recorded. */
+export function readSetupPassword(): string | null {
+  if (process.env.ADMIN_SETUP_PASSWORD) return process.env.ADMIN_SETUP_PASSWORD;
+  if (ONLINE_DB_URL) return null;
+  try {
+    return fs.readFileSync(SETUP_PASSWORD_FILE, "utf8").trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds the admin account when there is none. On a disk a missing setup password is made up and
+ * kept in the data folder. Online there is nowhere to show it, so ADMIN_SETUP_PASSWORD is needed.
+ */
+export function createFirstAdmin(db: Db): boolean {
+  if (db.prepare("SELECT 1 FROM admin_users LIMIT 1").get()) return true;
+  let password = readSetupPassword();
+  if (!password) {
+    if (ONLINE_DB_URL) return false;
+    password = crypto.randomBytes(12).toString("base64url");
+    fs.writeFileSync(SETUP_PASSWORD_FILE, password, { mode: 0o600 });
+  }
+  db.prepare(
+    "INSERT OR IGNORE INTO admin_users (username, password_hash, full_name, role) VALUES (?, ?, ?, ?)"
+  ).run("admin", hashPassword(password), "Sri Maha Admin", "admin");
+  return true;
+}
+
+let sessionSecret: string | undefined;
+
+/** From ADMIN_SESSION_SECRET, or a random secret made once and kept beside the data. */
+export function getSessionSecret(): string {
+  if (sessionSecret) return sessionSecret;
+  const fromEnv = process.env.ADMIN_SESSION_SECRET;
+  if (fromEnv && fromEnv.length >= 32) return (sessionSecret = fromEnv);
+
+  const fresh = crypto.randomBytes(48).toString("base64url");
+  if (ONLINE_DB_URL) {
+    const db = getDb();
+    db.prepare("INSERT OR IGNORE INTO app_meta (key, value) VALUES ('session_secret', ?)").run(fresh);
+    return (sessionSecret = String(
+      db.prepare("SELECT value FROM app_meta WHERE key = 'session_secret'").get()?.value
+    ));
+  }
+  const file = path.join(DATA_DIR, "session-secret");
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(file, fresh, { flag: "wx", mode: 0o600 });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+  return (sessionSecret = fs.readFileSync(file, "utf8").trim());
 }

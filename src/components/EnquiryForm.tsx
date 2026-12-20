@@ -1,8 +1,10 @@
 "use client";
 
 import React, { useId, useState } from "react";
+import { formatPhone } from "@/lib/format";
 import { CATALOGUE_ONLY } from "@/lib/site";
 import { isValidPhone, PHONE_ERROR } from "@/lib/validate";
+import { useStore } from "./StoreProvider";
 
 export interface EnquiryDetails {
   customerName: string;
@@ -27,6 +29,17 @@ export default function EnquiryForm({
   onSuccess: (enquiryCode: string, details: EnquiryDetails) => void;
 }) {
   const id = useId();
+  const { user } = useStore();
+  // A signed-in customer does not have to type their details again.
+  const known: Partial<EnquiryDetails> =
+    user?.role === "customer"
+      ? {
+          customerName: user.name,
+          mobile: formatPhone(user.mobile),
+          businessName: user.businessName,
+          city: user.city,
+        }
+      : {};
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState("");
   const [sending, setSending] = useState(false);
@@ -95,6 +108,7 @@ export default function EnquiryForm({
       <input
         id={`${id}-${name}`}
         name={name}
+        defaultValue={known[name]}
         className="field"
         aria-invalid={Boolean(errors[name])}
         aria-describedby={errors[name] ? `${id}-${name}-error` : undefined}

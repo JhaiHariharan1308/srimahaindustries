@@ -3,7 +3,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { adminOnly, fail } from "@/lib/api";
-import { UPLOAD_DIR } from "@/lib/db";
+import { ONLINE_DB_URL, UPLOAD_DIR } from "@/lib/db";
+import { BLOB_UPLOADS } from "@/lib/site";
+import { blobUpload } from "./blob";
 
 const MB = 1024 * 1024;
 const MAX_IMAGE = 10 * MB;
@@ -27,6 +29,10 @@ function detect(b: Buffer): { ext: string; video: boolean } | null {
 
 export async function POST(req: NextRequest) {
   return adminOnly("POST /api/admin/upload", "Upload failed", async () => {
+    if (BLOB_UPLOADS) return blobUpload(req);
+    if (ONLINE_DB_URL) {
+      return fail("Photo storage is not connected. Add Vercel Blob in the hosting settings.", 503);
+    }
     if (Number(req.headers.get("content-length") || 0) > MAX_VIDEO + MB) {
       return fail("The file is too large. The limit is 100 MB for videos.", 413);
     }
