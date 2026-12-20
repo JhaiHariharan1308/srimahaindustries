@@ -1,0 +1,190 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #ffffff;
+  --color-foreground: #181b20;
+  --color-brand-red: #c8102e;
+  --color-brand-red-dark: #9e0b22;
+  --color-brand-navy: #0b1a6b;
+  --color-charcoal: #181b20;
+  --color-steel: #2a2f37;
+  --color-muted: #5b626d;
+  --color-line: #dfe2e6;
+  --color-light-grey: #f4f5f7;
+  --color-whatsapp: #0f7a41;
+  --color-whatsapp-dark: #0b5f32;
+  --font-sans: var(--font-archivo), "Segoe UI", system-ui, sans-serif;
+  --breakpoint-xs: 22.5rem;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-brand-navy);
+  outline-offset: 2px;
+}
+
+.on-dark :focus-visible {
+  outline-color: #ffffff;
+}
+
+/* Headings use the wide cut of Archivo, like a machine nameplate. */
+@utility display {
+  font-stretch: 112%;
+  @apply font-extrabold tracking-tight;
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-[84rem] px-4 sm:px-6 lg:px-8;
+  }
+
+  .section-title {
+    @apply display text-2xl leading-tight sm:text-3xl;
+  }
+
+  .btn {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-md px-5 py-2.5 text-center text-sm font-bold leading-tight transition-colors duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-55;
+  }
+  .btn-primary {
+    @apply bg-brand-red text-white hover:bg-brand-red-dark;
+  }
+  .btn-dark {
+    @apply bg-charcoal text-white hover:bg-black;
+  }
+  .btn-outline {
+    @apply border border-[#8b929c] bg-white text-charcoal hover:border-charcoal hover:bg-light-grey;
+  }
+  .btn-ghost-dark {
+    @apply border border-white/45 text-white hover:bg-white/10;
+  }
+  .btn-whatsapp {
+    @apply bg-whatsapp text-white hover:bg-whatsapp-dark;
+  }
+
+  .icon-btn {
+    @apply relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors duration-150;
+  }
+
+  /* 16px text stops iPhones zooming in when a field is tapped. */
+  .field {
+    @apply min-h-11 w-full rounded-md border border-[#8b929c] bg-white px-3.5 py-2 text-base text-charcoal placeholder:text-[#6b727d] focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/30;
+  }
+  .field[aria-invalid="true"] {
+    @apply border-brand-red;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-semibold text-charcoal;
+  }
+
+  .badge-count {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-red px-1 text-xs font-bold text-white;
+  }
+}
+
+/* Dialogs: native <dialog> gives focus trapping, Esc to close and an inert page behind. */
+.sheet {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  background: #ffffff;
+  color: var(--color-charcoal);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition:
+    transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 180ms ease;
+}
+.sheet::backdrop {
+  background: rgb(12 14 18 / 0.6);
+}
+.sheet-right,
+.sheet-left {
+  top: 0;
+  height: 100dvh;
+  width: min(100vw, 30rem);
+}
+.sheet-right {
+  right: 0;
+}
+.sheet-left {
+  left: 0;
+  width: min(88vw, 22rem);
+}
+.sheet-bottom {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-height: 88dvh;
+  border-radius: 1rem 1rem 0 0;
+}
+.sheet-center {
+  inset: 0;
+  margin: auto;
+  width: min(calc(100vw - 1.5rem), 60rem);
+  height: fit-content;
+  max-height: calc(100dvh - 1.5rem);
+  border-radius: 0.75rem;
+}
+.sheet-full {
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+}
+@starting-style {
+  .sheet-right[open] {
+    transform: translateX(100%);
+  }
+  .sheet-left[open] {
+    transform: translateX(-100%);
+  }
+  .sheet-bottom[open] {
+    transform: translateY(100%);
+  }
+  .sheet-center[open],
+  .sheet-full[open] {
+    opacity: 0;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
