@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adminOnly, fail, handle } from "@/lib/api";
+import { adminOnly, fail, handle, notSaved } from "@/lib/api";
 import { createEnquiry, getEnquiries } from "@/lib/queries";
 import { clientIp, isLimited, recordHit } from "@/lib/rate-limit";
 import { isValidPhone, PHONE_ERROR } from "@/lib/validate";
@@ -15,6 +15,8 @@ export async function GET(req: NextRequest) {
 /** A quotation request with machines, or a general message from the contact form. */
 export async function POST(req: NextRequest) {
   return handle("POST /api/enquiries", "Failed to submit enquiry", async () => {
+    const unsaved = notSaved();
+    if (unsaved) return unsaved;
     const limitKey = `enquiry:${clientIp(req)}`;
     if (isLimited(limitKey, 15)) {
       return fail("Too many enquiries from this connection. Please call or WhatsApp us.", 429);

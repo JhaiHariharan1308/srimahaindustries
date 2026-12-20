@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { formatPhone, telHref } from "@/lib/format";
+import { CATALOGUE_ONLY } from "@/lib/site";
 import { useStore } from "./StoreProvider";
 
 const PAGES = [
@@ -83,9 +84,11 @@ export default function Footer({ categories }: { categories: { name: string; slu
           © {new Date().getFullYear()} Sri Maha Industries. Prices are for reference. We confirm the
           final price in your quotation.
         </p>
-        <Link href="/admin" className={`${link} shrink-0`}>
-          Staff sign-in
-        </Link>
+        {!CATALOGUE_ONLY && (
+          <Link href="/admin" className={`${link} shrink-0`}>
+            Staff sign-in
+          </Link>
+        )}
         </div>
       </div>
     </footer>

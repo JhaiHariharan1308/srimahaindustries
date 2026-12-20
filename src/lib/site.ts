@@ -5,6 +5,9 @@ export const SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://www.srimahaagencies.com"
 ).replace(/\/+$/, "");
 
+/** True on hosting without a permanent disk: nothing is saved, and enquiries go to WhatsApp. */
+export const CATALOGUE_ONLY = process.env.CATALOGUE_ONLY === "1";
+
 export const BRAND_VIDEO_URL = "/brand/Maha_Industries_Logo_Animation_9x16.mp4";
 
 export const BUSINESS_TYPES = [

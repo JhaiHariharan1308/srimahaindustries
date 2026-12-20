@@ -1,6 +1,16 @@
 import type { NextConfig } from "next";
 
+// Vercel has no permanent disk. Without a DATA_DIR the site runs there from the built-in catalogue,
+// and enquiries go to WhatsApp instead of being saved somewhere they would be lost.
+const catalogueOnly = Boolean(process.env.VERCEL) && !process.env.DATA_DIR;
+const vercelUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+
 const nextConfig: NextConfig = {
+  env: {
+    CATALOGUE_ONLY: catalogueOnly ? "1" : "",
+    ...(!process.env.NEXT_PUBLIC_SITE_URL &&
+      vercelUrl && { NEXT_PUBLIC_SITE_URL: `https://${vercelUrl}` }),
+  },
   poweredByHeader: false,
   images: {
     localPatterns: [

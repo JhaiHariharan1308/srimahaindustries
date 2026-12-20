@@ -1,11 +1,15 @@
 import { DatabaseSync } from "node:sqlite";
+import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
+import { CATALOGUE_ONLY } from "./site";
 
 /** Holds the database, uploads and session secret. Point DATA_DIR at a permanent disk when hosting. */
 export const DATA_DIR = process.env.DATA_DIR
   ? path.resolve(process.env.DATA_DIR)
-  : path.join(process.cwd(), "data");
+  : CATALOGUE_ONLY
+    ? path.join(os.tmpdir(), `srimaha-${process.pid}`)
+    : path.join(process.cwd(), "data");
 export const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
 const DB_PATH = path.join(DATA_DIR, "srimaha.db");
 

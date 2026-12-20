@@ -26,7 +26,29 @@ export default function EnquiryCartDrawer() {
       <div className="flex h-full flex-col">
         <SheetHeader title="Enquiry cart" onClose={close} />
         <div className="flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-4">
-          {sent ? (
+          {sent && !sent.code ? (
+            <div role="status" className="space-y-5 py-6 text-center">
+              <MessageCircle className="mx-auto size-14 text-whatsapp" />
+              <div>
+                <h3 className="display text-xl">One step left</h3>
+                <p className="mt-1 text-muted">
+                  Your list is ready. We receive it when you press send in WhatsApp.
+                </p>
+              </div>
+              <a
+                href={sent.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-whatsapp min-h-13 w-full text-base"
+              >
+                <MessageCircle className="size-5" />
+                Send on WhatsApp
+              </a>
+              <button type="button" onClick={() => setSent(null)} className="btn btn-outline w-full">
+                Back to my list
+              </button>
+            </div>
+          ) : sent ? (
             <div role="status" className="space-y-5 py-6 text-center">
               <CheckCircle2 className="mx-auto size-14 text-whatsapp" />
               <div>
@@ -118,7 +140,8 @@ export default function EnquiryCartDrawer() {
                       items: cart,
                     }),
                   });
-                  clearCart();
+                  // Without a saved enquiry the list stays until the customer clears it.
+                  if (code) clearCart();
                 }}
               />
             </>

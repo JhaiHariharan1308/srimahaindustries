@@ -24,6 +24,10 @@ All are optional on your own computer. Set them on the hosting server.
 | `ADMIN_SETUP_PASSWORD` | Password for the first admin account. If it is missing, a random one is written to `setup-password` in the data folder. |
 | `ADMIN_SESSION_SECRET` | Long random text that signs staff sessions. If it is missing, one is created in the data folder. |
 
+## On Vercel
+
+Vercel has no permanent disk, so the site runs there in catalogue mode: every page works from the built-in catalogue, enquiries open in WhatsApp, and the admin panel is off. To change machines or prices, edit `src/lib/seed.ts` and push. Any host with a disk and `DATA_DIR` set gets the full site.
+
 ## Your data
 
 Everything that changes lives in the data folder: the database (`srimaha.db`, `srimaha.db-wal`, `srimaha.db-shm`), uploaded photos and videos (`uploads`) and `session-secret`.

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
+import { CATALOGUE_ONLY } from "@/lib/site";
 import { isValidPhone, PHONE_ERROR } from "@/lib/validate";
 
 export interface EnquiryDetails {
@@ -22,6 +23,7 @@ export default function EnquiryForm({
 }: {
   kind: "quotation" | "message";
   items?: Array<{ productId: number; quantity: number }>;
+  /** The code is empty when nothing was saved and the customer finishes in WhatsApp. */
   onSuccess: (enquiryCode: string, details: EnquiryDetails) => void;
 }) {
   const id = useId();
@@ -55,6 +57,11 @@ export default function EnquiryForm({
     const firstBad = Object.keys(next)[0];
     if (firstBad) {
       (form.elements.namedItem(firstBad) as HTMLElement | null)?.focus();
+      return;
+    }
+
+    if (CATALOGUE_ONLY) {
+      onSuccess("", details);
       return;
     }
 
@@ -152,7 +159,13 @@ export default function EnquiryForm({
         </p>
       )}
       <button type="submit" disabled={sending} className="btn btn-primary min-h-13 w-full text-base">
-        {sending ? "Sending…" : kind === "message" ? "Send message" : "Request quotation"}
+        {CATALOGUE_ONLY
+          ? "Continue to WhatsApp"
+          : sending
+            ? "Sending…"
+            : kind === "message"
+              ? "Send message"
+              : "Request quotation"}
       </button>
     </form>
   );

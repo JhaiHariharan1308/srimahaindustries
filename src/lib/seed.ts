@@ -1474,9 +1474,9 @@ export function ensureSeeded(): void {
   const insertSetting = db.prepare(
     "INSERT OR IGNORE INTO site_settings (key, value) VALUES (?, ?)"
   );
-  insertSetting.run("whatsapp_number", "919789233102");
-  insertSetting.run("phone_primary", "+91 9789233102");
-  insertSetting.run("phone_secondary", "+91 9500850029");
+  insertSetting.run("whatsapp_number", "919500850029");
+  insertSetting.run("phone_primary", "+91 9500850029");
+  insertSetting.run("phone_secondary", "+91 9789233102");
   insertSetting.run("email", "srimahahipower@gmail.com");
   insertSetting.run(
     "address",

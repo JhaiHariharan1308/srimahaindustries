@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fail, handle } from "@/lib/api";
+import { fail, handle, notSaved } from "@/lib/api";
 import {
   readSetupPassword,
   setSessionCookie,
@@ -14,6 +14,8 @@ const WINDOW = 15 * 60 * 1000;
 
 export async function POST(req: NextRequest) {
   return handle("POST /api/admin/login", "Login failed", async () => {
+    const unsaved = notSaved();
+    if (unsaved) return unsaved;
     ensureSeeded();
     const body = await req.json();
     const username = String(body?.username ?? "").trim();

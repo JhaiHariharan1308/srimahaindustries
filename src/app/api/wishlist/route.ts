@@ -3,8 +3,36 @@ import { cookies } from "next/headers";
 import crypto from "node:crypto";
 import { getDb } from "@/lib/db";
 import { ensureSeeded } from "@/lib/seed";
+import { CATALOGUE_ONLY } from "@/lib/site";
 
 const WISHLIST_COOKIE = "srimaha_sid";
+const ID_COOKIE = "srimaha_wishlist";
+
+/** Without a permanent database the saved machines are kept in the visitor's own cookie. */
+async function cookieWishlist(toggleId?: number) {
+  const db = getDb();
+  const exists = (id: number) =>
+    Boolean(db.prepare("SELECT 1 FROM products WHERE id = ? AND is_active = 1").get(id));
+  const saved = ((await cookies()).get(ID_COOKIE)?.value ?? "")
+    .split(".")
+    .slice(0, 200)
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && exists(id));
+  if (toggleId === undefined) return NextResponse.json({ productIds: saved });
+  if (!exists(toggleId)) {
+    return NextResponse.json({ error: "This machine is no longer available." }, { status: 404 });
+  }
+  const added = !saved.includes(toggleId);
+  const productIds = added ? [...saved, toggleId] : saved.filter((id) => id !== toggleId);
+  const res = NextResponse.json({ added, productIds });
+  res.cookies.set(ID_COOKIE, productIds.join("."), {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 90,
+  });
+  return res;
+}
 
 async function getOrCreateSessionId(): Promise<{ sid: string; isNew: boolean }> {
   const store = await cookies();
@@ -16,6 +44,7 @@ async function getOrCreateSessionId(): Promise<{ sid: string; isNew: boolean }> 
 export async function GET() {
   try {
     ensureSeeded();
+    if (CATALOGUE_ONLY) return await cookieWishlist();
     const { sid, isNew } = await getOrCreateSessionId();
     const db = getDb();
     const rows = db
@@ -40,8 +69,9 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     ensureSeeded();
-    const { sid } = await getOrCreateSessionId();
     const { productId } = await req.json();
+    if (CATALOGUE_ONLY) return await cookieWishlist(Number(productId) || 0);
+    const { sid } = await getOrCreateSessionId();
     const db = getDb();
     if (!db.prepare("SELECT 1 FROM products WHERE id = ?").get(Number(productId) || 0)) {
       return NextResponse.json({ error: "This machine is no longer available." }, { status: 404 });
